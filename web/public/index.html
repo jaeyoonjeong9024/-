@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>가천대학교 AI 식사 추천 (로컬 테스트)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-gray-100 min-h-screen">
+    <div class="max-w-4xl mx-auto py-10 px-4 space-y-6">
+      <header class="text-center space-y-2">
+        <h1 class="text-3xl font-bold text-indigo-600">가천대학교 AI 식사 추천 (로컬 테스트)</h1>
+        <p class="text-gray-600">한국어 상황을 입력하고 학교 주변 식당 추천을 받아보세요.</p>
+      </header>
+
+      <section class="bg-white shadow rounded-lg p-6 space-y-4">
+        <div class="space-y-2">
+          <label for="query" class="block text-sm font-semibold text-gray-700">상황 / 음식 취향</label>
+          <textarea
+            id="query"
+            class="w-full border rounded-md p-3 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            rows="3"
+            placeholder="예: 다이어트 중이고 가벼운 메뉴"
+          ></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="space-y-1">
+            <label class="block text-sm font-semibold text-gray-700">카테고리</label>
+            <select id="category" class="w-full border rounded-md p-2">
+              <option value="">상관 없음</option>
+              <option>한식</option>
+              <option>중식</option>
+              <option>일식</option>
+              <option>양식</option>
+              <option>카페</option>
+              <option>패스트푸드</option>
+            </select>
+          </div>
+          <div class="space-y-1 md:col-span-2">
+            <div class="flex justify-between items-center">
+              <label class="text-sm font-semibold text-gray-700">예산 레벨 (1~5)</label>
+              <span id="budgetLabel" class="text-indigo-600 font-bold">3</span>
+            </div>
+            <input type="range" id="budget" min="1" max="5" value="3" class="w-full" />
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button
+            id="btnRecommend"
+            class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700"
+          >
+            추천 받기
+          </button>
+          <span id="status" class="text-sm text-gray-500"></span>
+        </div>
+      </section>
+
+      <section class="space-y-3">
+        <h2 class="text-xl font-semibold">추천 결과</h2>
+        <div id="results" class="grid grid-cols-1 gap-4"></div>
+        <div id="feedbackStatus" class="text-green-600 font-semibold"></div>
+      </section>
+    </div>
+
+    <script>
+      const queryEl = document.getElementById("query");
+      const categoryEl = document.getElementById("category");
+      const budgetEl = document.getElementById("budget");
+      const budgetLabel = document.getElementById("budgetLabel");
+      const statusEl = document.getElementById("status");
+      const resultsEl = document.getElementById("results");
+      const feedbackStatusEl = document.getElementById("feedbackStatus");
+      const btnRecommend = document.getElementById("btnRecommend");
+
+      budgetEl.addEventListener("input", (e) => {
+        budgetLabel.textContent = e.target.value;
+      });
+
+      function renderResults(list) {
+        resultsEl.innerHTML = "";
+        if (!list || list.length === 0) {
+          resultsEl.innerHTML = '<p class="text-gray-500">추천 결과가 없습니다.</p>';
+          return;
+        }
+
+        list.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "bg-white shadow rounded-lg p-4 space-y-2";
+          card.innerHTML = `
+            <div class="flex justify-between items-start">
+              <div>
+                <h3 class="text-lg font-bold">${item.name || "이름 없음"}</h3>
+                <p class="text-sm text-gray-600">${item.address || "주소 정보 없음"}</p>
+              </div>
+              <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded">점수: ${item.score?.toFixed(3)}</span>
+            </div>
+            <p class="text-sm text-gray-700">${item.reason || ""}</p>
+            ${item.url ? `<a class="text-indigo-600 text-sm" href="${item.url}" target="_blank">웹사이트 이동</a>` : ""}
+            <div class="text-sm text-gray-500">예산 레벨: ${item.price_level ?? "정보 없음"}</div>
+            <button class="mt-2 bg-green-600 text-white px-3 py-1 rounded" data-id="${item.id}" data-name="${item.name}">이 식당 선택(학습)</button>
+          `;
+
+          const btn = card.querySelector("button");
+          btn.addEventListener("click", () => submitFeedback(btn.dataset.id, btn.dataset.name));
+          resultsEl.appendChild(card);
+        });
+      }
+
+      async function submitFeedback(id, name) {
+        feedbackStatusEl.textContent = "피드백 전송 중...";
+        try {
+          const res = await fetch("/feedback", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ restaurant_id: id, feedback_type: "chosen", user_context: { query: queryEl.value } }),
+          });
+          const data = await res.json();
+          if (data.status === "ok") {
+            feedbackStatusEl.textContent = `피드백 반영 완료: ${name}`;
+          } else {
+            feedbackStatusEl.textContent = `피드백 실패: ${data.message}`;
+          }
+        } catch (err) {
+          console.error(err);
+          feedbackStatusEl.textContent = "피드백 전송 오류";
+        }
+      }
+
+      btnRecommend.addEventListener("click", async () => {
+        statusEl.textContent = "추천 요청 중...";
+        feedbackStatusEl.textContent = "";
+        resultsEl.innerHTML = "";
+        try {
+          const res = await fetch("/recommend", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              query: queryEl.value,
+              category: categoryEl.value,
+              budget_level: Number(budgetEl.value),
+            }),
+          });
+          const data = await res.json();
+          if (data.status === "ok") {
+            renderResults(data.recommendations);
+            statusEl.textContent = "추천 완료";
+          } else {
+            statusEl.textContent = data.message || "추천 실패";
+          }
+        } catch (err) {
+          console.error(err);
+          statusEl.textContent = "서버 오류";
+        }
+      });
+    </script>
+  </body>
+</html>
