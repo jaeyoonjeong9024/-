@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>캠퍼스 식당 추천</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900">
+  <div class="max-w-4xl mx-auto py-10 px-4">
+    <h1 class="text-3xl font-bold mb-6">캠퍼스 식당 추천</h1>
+    <div class="bg-white shadow rounded p-6 space-y-4">
+      <div>
+        <label class="block text-sm font-medium mb-1" for="query">상황/선호도를 입력하세요</label>
+        <textarea id="query" class="w-full border rounded p-3" rows="3" placeholder="예) 다이어트 중이고 기름기 적은 메뉴"></textarea>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1" for="category">카테고리</label>
+          <input id="category" class="w-full border rounded p-3" placeholder="예) 샐러드, 한식" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="budget">예산 레벨 (1~5)</label>
+          <input id="budget" type="number" min="1" max="5" class="w-full border rounded p-3" value="3" />
+        </div>
+        <div class="flex items-end">
+          <button id="recommend" class="w-full bg-blue-600 text-white rounded px-4 py-3 font-semibold">추천 받기</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="results" class="mt-6 space-y-3"></div>
+  </div>
+
+  <script>
+    const resultsEl = document.getElementById('results');
+    const recommendBtn = document.getElementById('recommend');
+
+    function renderResults(data) {
+      resultsEl.innerHTML = '';
+      if (!data.results || data.results.length === 0) {
+        resultsEl.innerHTML = '<p class="text-slate-600">추천 결과가 없습니다.</p>';
+        return;
+      }
+      data.results.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white shadow rounded p-4 flex justify-between items-start';
+        card.innerHTML = `
+          <div>
+            <h3 class="text-xl font-semibold">${item.name || '이름 없음'}</h3>
+            <p class="text-sm text-slate-600">${item.address || ''}</p>
+            <p class="text-sm text-slate-500">카테고리: ${item.category || '미상'}</p>
+            <p class="text-xs text-slate-400">score: ${item.score?.toFixed(4)}</p>
+          </div>
+          <div class="space-x-2">
+            <a class="text-blue-600 underline" href="${item.url}" target="_blank" rel="noopener noreferrer">웹사이트</a>
+            <button class="bg-emerald-500 text-white px-3 py-1 rounded feedback" data-id="${item.name}">선택</button>
+          </div>
+        `;
+        resultsEl.appendChild(card);
+      });
+
+      document.querySelectorAll('.feedback').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const restaurantId = e.target.getAttribute('data-id');
+          await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ restaurant_id: restaurantId, feedback_type: 'chosen' }),
+          });
+          e.target.textContent = '기록됨';
+        });
+      });
+    }
+
+    recommendBtn.addEventListener('click', async () => {
+      recommendBtn.disabled = true;
+      recommendBtn.textContent = '계산 중...';
+      const payload = {
+        query: document.getElementById('query').value,
+        category: document.getElementById('category').value,
+        budget_level: Number(document.getElementById('budget').value) || null,
+      };
+      try {
+        const res = await fetch('/api/recommend', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        renderResults(data);
+      } catch (err) {
+        resultsEl.innerHTML = '<p class="text-red-600">오류가 발생했습니다.</p>';
+      } finally {
+        recommendBtn.disabled = false;
+        recommendBtn.textContent = '추천 받기';
+      }
+    });
+  </script>
+</body>
+</html>
